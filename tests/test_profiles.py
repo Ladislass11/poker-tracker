@@ -156,3 +156,18 @@ def test_closing_logs_pending_showdown(prof, tmp_path):
     prof.close()
 
     assert [r["info"] for r in show_rows(tmp_path)] == ["Ad Kh | 2c 7d 9s Jh"]
+
+
+def test_check_does_not_take_the_previous_call_amount(prof, tmp_path):
+    warm_up(prof, [(0, "#A")])
+    next_hand(prof)
+    for st in (None, None, "call", "call"):  # стек 10000 прочитан до колла и пока не обновился
+        prof.update([seat(0, "#A", st, stack=10000)], 0)
+    # флоп: игрок чекает, а стек после колла обновился только сейчас
+    for stack in (10000, 9500, 9500):
+        prof.update([seat(0, "#A", "check", stack=stack)], 3)
+
+    with open(tmp_path / "players.json.log.csv", encoding="utf-8") as f:
+        amounts = [(r["street"], r["action"], r["put_in"]) for r in csv.DictReader(f)
+                   if r["action"].endswith("_amount")]
+    assert amounts == [("preflop", "call_amount", "500")]

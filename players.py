@@ -68,9 +68,23 @@ def read_seat(img, i):
     n, _, st, _ = cv2.connectedComponentsWithStats(coin)
     cs = [tuple(st[j][:4]) for j in range(1, n)
           if H * .008 <= st[j][3] < H * .03 and st[j][2] < H * .03 and st[j][0] < c.shape[1] * .45]
+    if cs:
+        # на светлом столе жёлтые буквы надписи "Сбросил карты" проходят как монета; у монеты справа
+        # белые цифры стека, а у буквы - другие жёлтые буквы той же строки
+        letters = ((h >= 12) & (h <= 35) & (s > 80) & (v > 90)).astype(np.uint8)
+        m, _, lst, _ = cv2.connectedComponentsWithStats(letters)
+        parts = [tuple(lst[j][:4]) for j in range(1, m) if lst[j][4] >= 4]
+
+        def in_text(a):
+            x, y, w, hh = a
+            return sum(1 for b in parts if x + w < b[0] < x + w + 6 * hh
+                       and abs(b[1] + b[3] / 2 - (y + hh / 2)) < hh * 0.5
+                       and 0.5 * hh <= b[3] <= 1.5 * hh and b[2] <= 1.5 * hh) >= 3
+
+        cs = [a for a in cs if not in_text(a)]
+    ry0, ry1 = int((sy + 55) / 1439 * H) - y0, int((sy + 90) / 1439 * H) - y0
     if not cs:
         # панель сбросившего игрока затемнена, монета тусклая: ищем её только внутри панели, на строке стека
-        ry0, ry1 = int((sy + 55) / 1439 * H) - y0, int((sy + 90) / 1439 * H) - y0
         rx0, rx1 = int((sx + 92) / 2559 * W) - x0, int((sx + 138) / 2559 * W) - x0
         sub = np.zeros_like(coin)
         sub[ry0:ry1, rx0:rx1] = ((h >= 10) & (h <= 30) & (s > 100) & (v > 50))[ry0:ry1, rx0:rx1]
@@ -308,7 +322,10 @@ class Profiles:
                 # или номер места опознан уже после раздачи (иначе VPIP/PFR обгоняют число раздач)
                 self._mark_dealt(prof, flags)
                 self._event(prof, flags, st)
-                self.pending[i] = (self.last_stack.get(i), st, street)
+                # чек и фолд фишек не добавляют: если стек ещё уменьшается, это докладывается
+                # прошлое действие (колл/ставка) или блайнд новой раздачи - сумму чеку не приписываем
+                if st not in ("check", "fold"):
+                    self.pending[i] = (self.last_stack.get(i), st, street)
                 self._log([self.hand_no, street, i, pid, st, self.last_stack.get(i, ""), "", ""])
             if stable is not None:
                 if i in self.pending and stable != self.pending[i][0]:
