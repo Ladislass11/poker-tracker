@@ -116,3 +116,9 @@ def test_error_is_shown_even_if_the_hint_itself_cannot_be_drawn(root):
     h.show_error("ошибка кадра: тест")  # окно не должно зависнуть на сломанной подсказке
     texts = [h.canvas.itemcget(i, "text") for i in h.canvas.find_all() if h.canvas.type(i) == "text"]
     assert "ошибка кадра: тест" in texts
+
+
+def test_idle_shows_session_result():
+    v = hud.build_view(None, hands_seen=3, session=-12500)
+    assert "за сессию -12 500" in v["why"]
+    assert "за сессию" not in hud.build_view(None, hands_seen=3, session=0)["why"]

@@ -383,6 +383,12 @@ def report(path=CSV_PATH, out=None):
         P("Номиналы: " + " ".join(f"{RANK_SHOW.get(r, r)}:{rc.get(r, 0)}" for r in RANKS))
         P(f"  -> {v}" + (f" (z={z:+.1f})" if z is not None else ""))
 
+    try:
+        import results
+        lines.extend(results.report_lines())
+    except Exception as e:  # отчёт по раздачам важнее - не роняем его
+        P(f"\n(ваши результаты не посчитались: {e})")
+
     P("\nКак читать: при 200+ раздачах 'норма' почти везде значит, что раздача")
     P("честная. Одна строка 'немного необычно' бывает и при честной игре")
     P("(из ~15 проверок одна такая выпадает часто). Тревожно, если")

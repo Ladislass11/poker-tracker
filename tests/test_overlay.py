@@ -4,6 +4,7 @@ import pytest
 import hints
 import overlay
 import players
+import results
 import poker_tracker as pt
 from conftest import seat
 
@@ -49,6 +50,7 @@ def table(monkeypatch):
 def engine(tmp_path, table):
     e = overlay.HintEngine()
     e.prof = players.Profiles(str(tmp_path / "players.json"))
+    e.results = results.MyResults(str(tmp_path / "my_hands.csv"))
     return e
 
 

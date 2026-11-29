@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Окно-подсказка поверх игры + запись раздач."""
-VERSION = "версия 17 (28.11)"
+VERSION = "версия 18 (29.11)"
 import time
 from collections import Counter
 
@@ -8,6 +8,7 @@ import poker_tracker as pt
 import hints
 import players
 import hud
+import results
 
 
 class HintEngine:
@@ -16,6 +17,7 @@ class HintEngine:
         self.last = None
         self.bb_seen = Counter()
         self.prof = players.Profiles()
+        self.results = results.MyResults()
         self.cur_hole = None
         self.hole_cand = None  # новые карты, прочитанные пока только на одном кадре
         self.fixed_bb = None
@@ -67,6 +69,12 @@ class HintEngine:
             self.hole_cand = None
         dealer = players.find_dealer(img)
         self.prof.update(seats, len(board), dealer)
+        # ваш стек по раздачам -> my_hands.csv
+        # карты - только подтверждённые (2 кадра подряд), иначе прошлая раздача получит новые карты
+        self.results.feed(getattr(self.prof, "hand_no", 0), me["stack"] if me else None,
+                          hole if hole == self.cur_hole else None, board,
+                          players.my_position(seats, dealer) if me else None, self.bb(),
+                          cards_on_table=bool(board or mine))
         # вскрытие: карты соперников запоминаем в их профиль
         # на вскрытии часть карт стола затемняется и не читается - берём полный стол, запомненный раньше
         hand_no = getattr(self.prof, "hand_no", 0)
@@ -187,6 +195,7 @@ def run(monitor, fps, record=True, bb=None):
             if tracker:
                 tracker.finish()
             engine.prof.close()
+            engine.results.close()
         return
 
     root = tk.Tk()
@@ -225,7 +234,8 @@ def run(monitor, fps, record=True, bb=None):
             if tracker:
                 tracker.feed(img)
             h = engine.step(img)
-            view.show(hud.build_view(h, hands_seen=getattr(engine.prof, "hand_no", 0)))
+            view.show(hud.build_view(h, hands_seen=getattr(engine.prof, "hand_no", 0),
+                                     session=engine.results.session))
         except Exception as e:  # не падаем из-за одного плохого кадра
             try:
                 view.show_error(f"ошибка кадра: {e}")
@@ -239,5 +249,6 @@ def run(monitor, fps, record=True, bb=None):
     root.after(300, tick)
     root.mainloop()
     engine.prof.close()
+    engine.results.close()
     if tracker:
         print(f"Записано раздач: {tracker.hand_no}")

@@ -74,11 +74,12 @@ def _describe(h: dict) -> str:
     return "Одномастные" if s1 == s2 else "Разномастные"
 
 
-def build_view(h: dict | None, hands_seen: int = 0) -> dict:
+def build_view(h: dict | None, hands_seen: int = 0, session: int | None = None) -> dict:
     """Готовые для окна строки и значения. h - словарь из HintEngine.step (None - вас нет в раздаче)."""
     if h is None:
         return {"idle": True, "active": False, "tone": "check", "verdict": "Жду ваши карты", "status": "",
-                "why": f"Наблюдаю за столом. Записано раздач: {hands_seen}",
+                "why": f"Наблюдаю за столом. Записано раздач: {hands_seen}"
+                       + (f" · за сессию {format(session, '+,').replace(',', ' ')}" if session else ""),
                 "hole": [None, None], "board": [None] * 5, "desc": "", "eq": None, "n_opp": 0,
                 "need": None, "facts": [], "opps": []}
     board = list(h["board"])
