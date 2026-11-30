@@ -122,3 +122,7 @@ def test_idle_shows_session_result():
     v = hud.build_view(None, hands_seen=3, session=-12500)
     assert "за сессию -12 500" in v["why"]
     assert "за сессию" not in hud.build_view(None, hands_seen=3, session=0)["why"]
+
+
+def test_idle_shows_detected_blind():
+    assert "блайнд стола 2 500" in hud.build_view(None, hands_seen=1, bb=2500)["why"]

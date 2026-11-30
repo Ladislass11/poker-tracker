@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Окно-подсказка поверх игры + запись раздач."""
-VERSION = "версия 20 (30.11)"
+VERSION = "версия 21 (30.11)"
 import time
 from collections import Counter
 
@@ -21,13 +21,45 @@ class HintEngine:
         self.cur_hole = None
         self.hole_cand = None  # новые карты, прочитанные пока только на одном кадре
         self.fixed_bb = None
+        self.auto_bb = None     # блайнд, прочитанный по фишкам блайндов на столе
+        self.bb_votes = []      # большой блайнд по последним раздачам
+        self._bb_hand = None    # раздача, в которой блайнд уже прочитан (или не вышло)
+        self._bb_tries = (None, 0)
 
     def bb(self):
+        # 1) по фишкам блайндов на столе, 2) введённый при запуске, 3) самый частый колл до флопа
+        if self.auto_bb:
+            return self.auto_bb
         if self.fixed_bb:
             return self.fixed_bb
         # большой блайнд = самая частая сумма колла до флопа (нужно хотя бы 3 раза)
         common = [a for a, n in self.bb_seen.most_common() if n >= 3]
         return common[0] if common else 500
+
+    def _bb_vote(self, value):
+        """Блайнд одной раздачи. Принимаем, когда две раздачи подряд показали одно и то же:
+        так одна ошибка (например, рейз 1000 против 500) не сбивает, а пересадку за другой
+        стол программа замечает через две раздачи."""
+        self.bb_votes = (self.bb_votes + [value])[-4:]
+        if len(self.bb_votes) >= 2 and self.bb_votes[-1] == self.bb_votes[-2]:
+            self.auto_bb = value
+
+    def _read_blinds(self, img, board, hand_no):
+        """В начале раздачи на столе две ставки - малый и большой блайнд (x и 2x)."""
+        if board or self._bb_hand == hand_no:
+            return
+        bets = players.read_bets(img)
+        if not bets:
+            return
+        h, n = self._bb_tries
+        n = n + 1 if h == hand_no else 1
+        self._bb_tries = (hand_no, n)
+        v = sorted(b[2] for b in bets)
+        if len(v) == 2 and v[1] == 2 * v[0]:
+            self._bb_vote(v[1])
+            self._bb_hand = hand_no
+        elif n >= 3:
+            self._bb_hand = hand_no  # игроки уже начали ставить - в этой раздаче блайнд не понять
 
     @staticmethod
     def _seat_xy(i, W, H):
@@ -69,6 +101,7 @@ class HintEngine:
             self.hole_cand = None
         dealer = players.find_dealer(img)
         self.prof.update(seats, len(board), dealer)
+        self._read_blinds(img, board, getattr(self.prof, "hand_no", 0))
         # ваш стек по раздачам -> my_hands.csv
         # карты - только подтверждённые (2 кадра подряд), иначе прошлая раздача получит новые карты
         self.results.feed(getattr(self.prof, "hand_no", 0), me["stack"] if me else None,
@@ -234,7 +267,7 @@ def run(monitor, fps, record=True, bb=None):
             if tracker:
                 tracker.feed(img)
             h = engine.step(img)
-            view.show(hud.build_view(h, hands_seen=getattr(engine.prof, "hand_no", 0),
+            view.show(hud.build_view(h, hands_seen=getattr(engine.prof, "hand_no", 0), bb=engine.auto_bb,
                                      session=engine.results.session))
         except Exception as e:  # не падаем из-за одного плохого кадра
             try:

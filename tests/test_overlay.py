@@ -105,3 +105,36 @@ def test_new_cards_must_be_read_on_consecutive_frames(engine, table):
         engine.step(IMG)
 
     assert engine.prof.hand_no == 1
+
+
+def _blinds(monkeypatch, engine, hands):
+    """hands: [(номер раздачи, ставки на столе)] - как будто кадры в начале раздач."""
+    for hand_no, bets in hands:
+        monkeypatch.setattr(players, "read_bets", lambda img, b=bets: [(0, 0, v) for v in b])
+        engine._read_blinds(None, [], hand_no)
+
+
+def test_big_blind_is_read_from_blind_chips(monkeypatch, engine):
+    engine.fixed_bb = 1000                                  # ввели при запуске неправильно
+    _blinds(monkeypatch, engine, [(1, [250, 500])])
+    assert engine.auto_bb is None and engine.bb() == 1000   # одной раздачи мало
+    _blinds(monkeypatch, engine, [(2, [500, 250])])
+    assert engine.bb() == 500                               # две раздачи подряд - верим фишкам
+
+
+def test_odd_hand_does_not_change_blind_but_new_table_does(monkeypatch, engine):
+    _blinds(monkeypatch, engine, [(1, [250, 500]), (2, [250, 500])])
+    _blinds(monkeypatch, engine, [(3, [500, 1000])])        # рейз против блайнда - похоже на блайнды 500/1000
+    assert engine.bb() == 500
+    _blinds(monkeypatch, engine, [(4, [2500, 5000]), (5, [2500, 5000])])   # пересели за стол 2500/5000
+    assert engine.bb() == 5000
+
+
+def test_blinds_are_read_once_per_hand_and_only_before_flop(monkeypatch, engine):
+    calls = []
+    monkeypatch.setattr(players, "read_bets", lambda img: calls.append(1) or [(0, 0, 250), (0, 0, 500)])
+    engine._read_blinds(None, ["2c", "7d", "9s"], 1)       # флоп уже открыт
+    assert calls == []
+    engine._read_blinds(None, [], 1)
+    engine._read_blinds(None, [], 1)                        # в этой раздаче уже прочитали
+    assert calls == [1] and engine.bb_votes == [500]

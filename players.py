@@ -59,6 +59,48 @@ def _read_glyphs(ink, cs):
     return s
 
 
+def read_bets(img):
+    """Фишки ставок на столе (кружок-монета и сумма перед игроком): [(x, y, сумма)], x/y - в масштабе 2559x1439.
+
+    В начале раздачи на столе ровно две такие надписи - малый и большой блайнд (например 250 и 500).
+    """
+    H, W = img.shape[:2]
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    h, s, v = [hsv[..., k].astype(int) for k in range(3)]
+    coin = ((h >= 12) & (h <= 28) & (s > 150) & (v > 140)).astype(np.uint8)
+    n, _, st, _ = cv2.connectedComponentsWithStats(coin)
+    out = []
+    for j in range(1, n):
+        x, y, w, hh, area = (int(a) for a in st[j])
+        if not (H * .0085 <= hh <= H * .018 and w <= H * .018 and 0.7 < w / hh < 1.4 and area > 0.35 * w * hh):
+            continue
+        bx, by = x / W * 2559, y / H * 1439
+        if any(sx <= bx <= sx + 334 and sy - 70 <= by <= sy + 106 for sx, sy in SLOTS):
+            continue  # монета стека на панели игрока
+        if 0.42 * W <= x <= 0.58 * W and 0.12 * H <= y <= 0.30 * H:
+            continue  # общий банк
+        if not (0.15 * H <= y <= 0.85 * H):
+            continue  # вне стола: чат, кнопки, окно подсказки
+        band = img[max(0, y - 2):y + hh + 2, x + w + 2:x + w + 2 + int(H * .09)]
+        if band.size == 0 or band.shape[1] < hh:
+            continue
+        bh = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
+        bg, top = np.median(bh[..., 2]), np.percentile(bh[..., 2], 99)
+        ink = ((bh[..., 2] > bg + max(55, 0.6 * (top - bg))) & (bh[..., 1] < 70)).astype(np.uint8)
+        keep = []
+        for c in _comps(ink, int(H * .008)):
+            if not keep and c[0] > hh * 1.5:
+                break  # цифры идут сразу за монетой
+            if keep and (c[0] - (keep[-1][0] + keep[-1][2]) > hh * 1.2
+                         or not 0.8 * keep[0][3] <= c[3] <= 1.25 * keep[0][3]):
+                break  # дальше большой пробел или значок другой высоты - уже не наша надпись
+            keep.append(c)
+        txt = _read_glyphs(ink, keep) if 1 <= len(keep) <= 8 else None
+        if txt and txt.isdigit():
+            out.append((round(bx), round(by), int(txt)))
+    return out
+
+
 def read_seat(img, i):
     H, W = img.shape[:2]
     sx, sy = SLOTS[i]
