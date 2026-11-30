@@ -50,7 +50,10 @@ def _read_glyphs(ink, cs):
     for x, y, w, h in cs:
         g = cv2.resize(ink[y:y + h, x:x + w].astype(np.float32), (14, 20), interpolation=cv2.INTER_AREA)
         d = np.abs(W_M - g[None]).mean((1, 2))
-        if d.min() > 0.2:
+        best, second = np.partition(d, 1)[:2]
+        # на затемнённой панели к цифре иногда прилипает пиксель рисунка сукна: берём и чуть
+        # худшее совпадение, если другая цифра явно не подходит
+        if best > 0.2 and not (best <= 0.26 and second - best >= 0.08):
             return None
         s += W_KEYS[int(d.argmin())]
     return s
