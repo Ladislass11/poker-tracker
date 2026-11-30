@@ -23,7 +23,11 @@ try:
 except Exception:
     pass
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# версия-exe: данные (hands.csv, players.json...) лежат рядом с PokerTracker.exe,
+# а шаблоны карт - внутри сборки (папка _internal)
+FROZEN = getattr(sys, "frozen", False)
+HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
+RES = getattr(sys, "_MEIPASS", HERE)
 CSV_PATH = os.path.join(HERE, "hands.csv")
 RANKS = "23456789TJQKA"
 SUITS = "shdc"
@@ -32,7 +36,7 @@ RANK_SHOW = {"T": "10"}
 
 # ---------------------------------------------------------------- распознавание
 CW, CH = 100, 148
-_t = np.load(os.path.join(HERE, "templates.npz"))
+_t = np.load(os.path.join(RES if os.path.exists(os.path.join(RES, "templates.npz")) else HERE, "templates.npz"))
 R_KEYS = [k[2:] for k in _t.files if k.startswith("r_")]
 S_KEYS = [k[2:] for k in _t.files if k.startswith("s_")]
 R_T = np.stack([_t["r_" + k] for k in R_KEYS])
@@ -410,7 +414,21 @@ if __name__ == "__main__":
     ap.add_argument("--fps", type=float, default=3)
     ap.add_argument("--hints", action="store_true", help="окно с подсказками поверх игры")
     ap.add_argument("--bb", type=int, default=None, help="большой блайнд стола (если не указан - определяется сам)")
+    ap.add_argument("--selftest", action="store_true", help="проверка сборки: все модули на месте")
     a = ap.parse_args()
+    if a.selftest:
+        import tkinter  # noqa: F401
+        import mss
+        import hud, overlay, players, results  # noqa: F401
+        print(f"Модули на месте, шаблонов карт: {len(R_KEYS)} + {len(S_KEYS)}")
+        try:
+            img = grab_screen(mss.MSS() if hasattr(mss, "MSS") else mss.mss(), a.monitor)
+            read_screen(img)
+            players.read_seats(img)
+            print("Снимок экрана и распознавание работают:", img.shape[1], "x", img.shape[0])
+        except Exception as e:  # на сервере сборки может не быть экрана
+            print("Снимок экрана не получился:", e)
+        sys.exit(0)
     if a.report:
         report()
     elif a.check:

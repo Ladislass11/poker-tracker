@@ -6,3 +6,6 @@ check.png
 __pycache__/
 *.pyc
 my_hands.csv
+build/
+dist/
+*.spec

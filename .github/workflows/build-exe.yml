@@ -1,0 +1,54 @@
+# Собирает версию без Python: PokerTracker.exe + .bat-файлы в одном архиве.
+# - при каждой правке кода в main: архив лежит во вкладке Actions (для проверки);
+# - при публикации релиза: архив сам прикрепляется к релизу.
+name: Сборка exe
+
+on:
+  push:
+    branches: [main]
+    paths: ["*.py", "*.bat", "templates.npz", "requirements.txt", "README.txt", ".github/workflows/build-exe.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Библиотеки
+        run: python -m pip install -r requirements.txt pyinstaller pytest
+
+      - name: Тесты
+        run: python -m pytest -q tests
+
+      - name: Сборка
+        run: pyinstaller --noconfirm --clean --onedir --console --name PokerTracker --add-data "templates.npz;." poker_tracker.py
+
+      - name: Проверка exe
+        run: dist\PokerTracker\PokerTracker.exe --selftest
+
+      - name: Архив
+        shell: pwsh
+        run: |
+          Copy-Item *.bat, README.txt dist\PokerTracker\
+          Compress-Archive -Path dist\PokerTracker -DestinationPath PokerTracker-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PokerTracker-windows
+          path: PokerTracker-windows.zip
+
+      - name: Прикрепить к релизу
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" PokerTracker-windows.zip --clobber
