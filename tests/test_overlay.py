@@ -138,3 +138,49 @@ def test_blinds_are_read_once_per_hand_and_only_before_flop(monkeypatch, engine)
     engine._read_blinds(None, [], 1)
     engine._read_blinds(None, [], 1)                        # в этой раздаче уже прочитали
     assert calls == [1] and engine.bb_votes == [500]
+
+
+def test_check_raise_on_turn_makes_range_stronger_and_warns(engine, table, monkeypatch):
+    monkeypatch.setattr(players, "read_bets", lambda img: [])
+    table.mine = my_cards("Qh", "Qd")
+    table.seats = [seat(MY_SEAT, me=True), seat(0, "#A")]
+    for _ in range(3):
+        engine.step(IMG)
+    table.board = ["Ac", "2s", "7d", "Tc"]
+    table.to_call = 0
+    for st in ("check", "check"):                      # бот чекнул (надпись держится 2 кадра)
+        table.seats = [seat(MY_SEAT, me=True), seat(0, "#A", st)]
+        engine.step(IMG)
+    table.to_call = 6000                               # вы поставили, бот повысил
+    for st in ("raise", "raise"):
+        table.seats = [seat(MY_SEAT, me=True), seat(0, "#A", st)]
+        h = engine.step(IMG)
+    assert table.advise_calls[-1]["level_shift"] == 1
+    assert "ЧЕК-РЕЙЗ" in h["why"] and h["check_raise"]
+
+
+def test_plain_raise_is_not_a_check_raise(engine, table, monkeypatch):
+    monkeypatch.setattr(players, "read_bets", lambda img: [])
+    table.mine = my_cards("Qh", "Qd")
+    table.seats = [seat(MY_SEAT, me=True), seat(0, "#A")]
+    for _ in range(3):
+        engine.step(IMG)
+    table.board = ["Ac", "2s", "7d", "Tc"]
+    table.to_call = 6000
+    for _ in range(2):
+        table.seats = [seat(MY_SEAT, me=True), seat(0, "#A", "raise")]
+        h = engine.step(IMG)
+    assert not h["check_raise"] and "ЧЕК-РЕЙЗ" not in h["why"]
+
+
+def test_bets_on_table_go_into_the_price(engine, table, monkeypatch):
+    monkeypatch.setattr(players, "read_bets", lambda img: [(0, 0, 1500), (0, 0, 1500), (0, 0, 1500)])
+    monkeypatch.setattr(hints, "read_pot", lambda img: 2500)
+    table.mine = my_cards("Ah", "Kd")
+    table.seats = [seat(MY_SEAT, me=True), seat(0, "#A")]
+    for _ in range(3):
+        engine.step(IMG)
+    table.board = ["2c", "7d", "9s"]
+    table.to_call = 1500
+    engine.step(IMG)
+    assert table.advise_calls[-1]["bets_total"] == 4500

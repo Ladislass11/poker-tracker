@@ -51,7 +51,7 @@ def test_need_is_shown_only_after_flop_with_known_pot_and_a_bet():
 
 def test_facts_show_call_share_position_and_stack_in_blinds():
     facts = dict(hud.build_view(hint(to_call=1200))["facts"])
-    assert facts == {"Колл": "1 200, 12% стека", "Позиция": "средняя",
+    assert facts == {"Колл": "1 200, 12% стека", "Банк": "3 400", "Позиция": "средняя",
                      "Стек": "10 000 (200 BB)"}
 
 
@@ -126,3 +126,10 @@ def test_idle_shows_session_result():
 
 def test_idle_shows_detected_blind():
     assert "блайнд стола 2 500" in hud.build_view(None, hands_seen=1, bb=2500)["why"]
+
+
+def test_pot_and_price_include_all_bets_on_the_table():
+    # банк прошлых улиц 2 500, на столе ставка 1 500 и два колла по 1 500, вам коллировать 1 500
+    v = hud.build_view(hint(pot=2500, to_call=1500, bets_total=4500))
+    assert dict(v["facts"])["Банк"] == "8 500"
+    assert round(v["need"], 3) == round(1500 / 8500, 3)       # 18%, а не 27% как без ставок

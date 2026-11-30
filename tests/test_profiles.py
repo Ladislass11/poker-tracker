@@ -171,3 +171,13 @@ def test_check_does_not_take_the_previous_call_amount(prof, tmp_path):
         amounts = [(r["street"], r["action"], r["put_in"]) for r in csv.DictReader(f)
                    if r["action"].endswith("_amount")]
     assert amounts == [("preflop", "call_amount", "500")]
+
+
+def test_check_raise_is_seen_per_street(prof):
+    warm_up(prof, [(0, "#A")])
+    next_hand(prof)
+    for st in ("check", "check", "raise", "raise"):
+        prof.update([seat(0, "#A", st)], 4)
+    assert prof.check_raised(0)
+    prof.update([seat(0, "#A", "raise")], 5)          # новая улица - всё сначала
+    assert not prof.check_raised(0)

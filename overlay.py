@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Окно-подсказка поверх игры + запись раздач."""
-VERSION = "версия 21 (30.11)"
+VERSION = "версия 22 (30.11)"
 import time
 from collections import Counter
 
@@ -155,6 +155,16 @@ class HintEngine:
         # стол агрессивный: обычная ставка неизвестного игрока - ещё не сильная рука (рейз - уже да)
         if to_call and board and style is None and bettor and bettor["status"] == "bet":
             shift = -1
+        # чек-рейз на тёрне или ривере: по вскрытиям в 7 случаях из 11 у бота две пары и сильнее -
+        # это сильнее любого ярлыка "агрессивный"
+        check_raise = bool(to_call and bettor and len(board) >= 4 and self.prof.check_raised(bettor["seat"]))
+        if check_raise:
+            shift = 1
+        # ставки этой улицы лежат на столе отдельно от "Общего банка": без них цена колла завышена
+        bets_total = None
+        if to_call and board:
+            bets = players.read_bets(img)
+            bets_total = sum(b[2] for b in bets) if bets else None
         bb = self.bb()
         # кто повысил до флопа: маньяк (рейзит почти всё) или тайтовый (только сильные руки)
         raiser = None
@@ -169,11 +179,12 @@ class HintEngine:
         opp_short = bool(bettor and bettor["stack"] is not None and to_call
                          and bettor["stack"] < bb * 2 and to_call <= 15 * bb)  # пошёл ол-ин с коротким стеком
         pos = players.my_position(seats, dealer)
-        key = (hole, tuple(board), to_call, pot, n_opp, my_stack, shift, opp_short, pos, prior_aggr, raiser)
+        key = (hole, tuple(board), to_call, pot, n_opp, my_stack, shift, opp_short, pos, prior_aggr, raiser,
+               check_raise, bets_total)
         if key != self.last_key:
             eq, act, why = hints.advise(list(hole), list(board), n_opp, to_call, pot, bb,
                                         level_shift=shift, my_stack=my_stack, opp_short=opp_short, pos=pos,
-                                        prior_aggr=prior_aggr, raiser=raiser)
+                                        prior_aggr=prior_aggr, raiser=raiser, bets_total=bets_total)
             # блеф против тех, кто часто сбрасывает на ставку
             if board and not to_call and act == "ЧЕК" and in_hand:
                 fv = [self.prof.stats(self.prof.seat_id.get(s["seat"]))["fvb"] if self.prof.seat_id.get(s["seat"]) else None
@@ -181,7 +192,9 @@ class HintEngine:
                 if all(f is not None and f >= 0.6 for f in fv) and len(in_hand) <= 2:
                     size = f" ~{int((pot or 0) * 0.5):,}".replace(",", " ") if pot else ""
                     act, why = "СТАВКА-БЛЕФ" + size, "эти соперники часто сбрасывают на ставку"
-            if style == "aggr" and to_call:
+            if check_raise:
+                why += " · ЧЕК-РЕЙЗ: обычно две пары и сильнее, с одной парой лучше сбросить"
+            elif style == "aggr" and to_call:
                 why += " · ставит агрессивный игрок, часто блефует"
             elif style == "passive" and to_call:
                 why += " · ставит пассивный игрок - обычно сильная рука"
@@ -189,7 +202,7 @@ class HintEngine:
                     if self.prof.seat_id.get(s["seat"]) not in (None, "me")][:3]
             self.last = dict(hole=hole, board=board, eq=eq, act=act, why=why, n_opp=n_opp, to_call=to_call,
                              pot=pot, desc=hints.describe(list(hole), list(board)), opps=opps,
-                             my_stack=my_stack, bb=bb, pos=pos)
+                             my_stack=my_stack, bb=bb, pos=pos, bets_total=bets_total, check_raise=check_raise)
             self.last_key = key
         self.last["my_turn"] = my_turn
         self.last["unread"] = unread

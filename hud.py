@@ -58,6 +58,10 @@ def _facts(h: dict, to_call: int) -> list:
     if to_call:
         share = f", {min(1.0, to_call / stack):.0%} стека" if stack and to_call / stack >= 0.01 else ""
         facts.append(("Колл", _num(to_call) + share))
+    if to_call and (h.get("pot") or h.get("bets_total")):
+        # весь банк, который вы заберёте: прошлые улицы + все ставки на столе + ваш колл
+        total = (h.get("pot") or 0) + (h.get("bets_total") or to_call) + to_call
+        facts.append(("Банк", _num(total)))
     if h.get("pos"):
         facts.append(("Позиция", players.POS_NAME.get(h["pos"], h["pos"]).replace(" позиция", "")))
     if stack:
@@ -97,7 +101,8 @@ def build_view(h: dict | None, hands_seen: int = 0, session: int | None = None, 
         "desc": _describe(h),
         "eq": h["eq"],
         "n_opp": h["n_opp"],
-        "need": hints.price(to_call, h["pot"]) if board and to_call and h["pot"] else None,
+        "need": (hints.price(to_call, h["pot"], h.get("bets_total"))
+                 if board and to_call and (h["pot"] or h.get("bets_total")) else None),
         "facts": _facts(h, to_call),
         "opps": list(h["opps"]),
     }

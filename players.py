@@ -278,7 +278,13 @@ class Profiles:
     def _new_street(self):
         self.seen_status = {}
         self.status_cand = {}
+        self.street_acts = {}  # место -> действия на этой улице по порядку
         self.last_aggressor = None
+
+    def check_raised(self, i):
+        """Игрок на этой улице сначала чекнул, а после чужой ставки повысил (чек-рейз)."""
+        acts = getattr(self, "street_acts", {}).get(i, [])
+        return "check" in acts and "raise" in acts[acts.index("check"):]
 
     def _track_aggressor(self, i, st):
         """Запоминает место, где последней появилась надпись "ставка/рейз" (порядок мест тут не важен).
@@ -293,6 +299,7 @@ class Profiles:
             return
         del self.status_cand[i]
         self.seen_status[i] = st
+        self.street_acts.setdefault(i, []).append(st)
         if st in ("bet", "raise"):
             self.last_aggressor = i
 
